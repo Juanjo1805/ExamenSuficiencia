@@ -1,0 +1,10 @@
+<library path="juanjo_ackermann_controller">
+  <class
+    name="juanjo_ackermann_controller/JuanjoAckermannController"
+    type="juanjo_ackermann_controller::JuanjoAckermannController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      Simple Ackermann controller that maps TwistStamped references to steering position and wheel velocity commands.
+    </description>
+  </class>
+</library>
