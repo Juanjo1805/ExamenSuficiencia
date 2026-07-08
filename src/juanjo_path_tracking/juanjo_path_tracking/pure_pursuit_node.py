@@ -93,6 +93,7 @@ class PurePursuitNode(Node):
 
         self.path: List[PoseStamped] = []
         self.path_frame: Optional[str] = None
+        self.path_signature: Optional[Tuple] = None
         self.has_path = False
 
         self.last_target_index = 0
@@ -109,13 +110,24 @@ class PurePursuitNode(Node):
 
     def on_path(self, msg: Path):
 
-        self.path = list(msg.poses)
+        new_path = list(msg.poses)
+        new_signature = self.get_path_signature(msg)
+        same_path = new_signature == self.path_signature
+
+        self.path = new_path
         self.path_frame = msg.header.frame_id
+        self.path_signature = new_signature
         self.has_path = len(self.path) > 0
 
-        self.last_target_index = 0
+        if not self.has_path:
+            self.last_target_index = 0
+            self.prev_omega = 0.0
+            return
 
-        if self.has_path:
+        if not same_path:
+            self.last_target_index = 0
+            self.prev_omega = 0.0
+
             self.get_logger().info(f"Received path with {len(self.path)} poses")
 
     # -----------------------------------
@@ -203,6 +215,7 @@ class PurePursuitNode(Node):
 
         cmd = TwistStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
+        cmd.header.frame_id = self.base_frame
 
         cmd.twist.linear.x = float(v_cmd)
         cmd.twist.angular.z = float(omega)
@@ -220,6 +233,24 @@ class PurePursuitNode(Node):
         except Exception:
             return None
 
+    def get_path_signature(self, path_msg: Path):
+
+        n = len(path_msg.poses)
+        if n == 0:
+            return (path_msg.header.frame_id, 0)
+
+        first = path_msg.poses[0].pose.position
+        last = path_msg.poses[-1].pose.position
+
+        return (
+            path_msg.header.frame_id,
+            n,
+            round(first.x, 3),
+            round(first.y, 3),
+            round(last.x, 3),
+            round(last.y, 3),
+        )
+
     # -----------------------------------
     # LOOKAHEAD
     # -----------------------------------
@@ -227,9 +258,31 @@ class PurePursuitNode(Node):
     def find_lookahead_target(self, tf, Ld):
 
         n = len(self.path)
+        nearest = None
+        nearest_dist = float("inf")
+        search_start = max(0, self.last_target_index - 20)
+
+        for i in range(search_start, n):
+
+            pose_b = self.transform_pose(self.path[i], tf)
+
+            if pose_b is None:
+                continue
+
+            bx = pose_b.pose.position.x
+            by = pose_b.pose.position.y
+            d = math.hypot(bx, by)
+
+            if bx >= -0.2 and d < nearest_dist:
+                nearest = i
+                nearest_dist = d
+
+        if nearest is None:
+            return None
+
         best = None
 
-        for i in range(self.last_target_index, n):
+        for i in range(nearest, n):
 
             pose_b = self.transform_pose(self.path[i], tf)
 
@@ -239,10 +292,12 @@ class PurePursuitNode(Node):
             bx = pose_b.pose.position.x
             by = pose_b.pose.position.y
 
+            if bx < 0.0:
+                continue
+
             d = math.hypot(bx, by)
 
             best = (bx, by, i)
-
             if d >= Ld:
                 return (bx, by, i)
 
