@@ -34,6 +34,19 @@
   gz_type_name:   "gz.msgs.CameraInfo"
   direction:      GZ_TO_ROS
 
+# ── Camara trasera RGB ────────────────────────────────────────────────────
+- ros_topic_name: "/rear_camera/image"
+  gz_topic_name:  "/rear_camera/image"
+  ros_type_name:  "sensor_msgs/msg/Image"
+  gz_type_name:   "gz.msgs.Image"
+  direction:      GZ_TO_ROS
+
+- ros_topic_name: "/rear_camera/camera_info"
+  gz_topic_name:  "/rear_camera/camera_info"
+  ros_type_name:  "sensor_msgs/msg/CameraInfo"
+  gz_type_name:   "gz.msgs.CameraInfo"
+  direction:      GZ_TO_ROS
+
 # ── Camara de profundidad ─────────────────────────────────────────────────
 - ros_topic_name: "/depth_camera/points"
   gz_topic_name:  "/depth_camera/points"

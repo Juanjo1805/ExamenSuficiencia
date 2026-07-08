@@ -42,8 +42,6 @@ class AEBNode(Node):
         self.create_subscription(Float32,      '/lidar/vctrl',      self.vctrl_callback,  10)
         self.create_subscription(Float32,      '/lidar/d_min',      self.dmin_callback,   10)
         self.create_subscription(LaserScan,    '/lidar/front_scan', self.scan_callback,   10)
-        # self.create_subscription(TwistStamped, '/cmd_vel_joy',      self.cmdjoy_callback,  10)
-        # self.create_subscription(TwistStamped, '/cmd_vel_ctrl',     self.cmdctrl_callback, 10)
         self.create_subscription(TwistStamped, '/cmd_vel_mux',     self.cmdmux_callback, 10)
 
         # ---------- publishers ----------

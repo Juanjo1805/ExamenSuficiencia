@@ -18,6 +18,7 @@
       ├── rear_right_wheel_link      (continuous: rot Y)
       ├── lidar_link            (fixed)
       ├── camera_link           (fixed)
+      ├── rear_camera_link      (fixed)
       ├── depth_camera_link     (fixed)
       └── imu_link              (fixed)
   -->

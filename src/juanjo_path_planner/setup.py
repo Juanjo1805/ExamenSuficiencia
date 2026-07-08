@@ -28,9 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'dijkstra_path_planner=juanjo_path_planner.dijkstra_path_planner:main',
             'dijkstra_node=juanjo_path_planner.dijkstra_node:main',
-            'bitstar_planner_node=juanjo_path_planner.bitstar_planner_node:main',
+            'dijkstra_path_planner=juanjo_path_planner.dijkstra_node:main',
             'map_waypoint_mission=juanjo_path_planner.map_waypoint_mission:main',
             'ara_path_planner=juanjo_path_planner.ara_path_planner:main',
             'editable_waypoint_manager=juanjo_path_planner.editable_waypoint_manager:main',

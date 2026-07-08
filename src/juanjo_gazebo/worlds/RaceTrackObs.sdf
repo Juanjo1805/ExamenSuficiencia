@@ -1,5 +1,5 @@
 <sdf version='1.10'>
-  <world name='empty_world'>
+  <world name='race_track_obstacles'>
     <physics name='1ms' type='ignored'>
       <max_step_size>0.001</max_step_size>
       <real_time_factor>1</real_time_factor>
@@ -76,7 +76,7 @@
         <collision name='maze_collision'>
           <geometry>
             <mesh>
-              <uri>src/juanjo_gazebo/worlds/RaceTrack.stl</uri>
+              <uri>RaceTrack.stl</uri>
               <scale>10 10 10</scale>
             </mesh>
           </geometry>
@@ -91,7 +91,7 @@
         <visual name='visual'>
           <geometry>
             <mesh>
-              <uri>src/juanjo_gazebo/worlds/RaceTrack.stl</uri>
+              <uri>RaceTrack.stl</uri>
               <scale>10 10 10</scale>
             </mesh>
           </geometry>

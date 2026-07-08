@@ -25,8 +25,6 @@ setup(
     entry_points={
         'console_scripts': [
             'pure_pursuit_node=juanjo_path_tracking.pure_pursuit_node:main',
-            'dwb_path_tracker=juanjo_path_tracking.dwb_path_tracker:main',
-            'stanley_node=juanjo_path_tracking.stanley_node:main',
         ],
     },
 )
