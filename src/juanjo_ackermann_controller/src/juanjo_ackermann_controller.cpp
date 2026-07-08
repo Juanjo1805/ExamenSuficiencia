@@ -5,8 +5,10 @@
 #include <limits>
 #include <string>
 
+#include "geometry_msgs/msg/transform_stamped.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "pluginlib/class_list_macros.hpp"
+#include "tf2/LinearMath/Quaternion.h"
 
 namespace juanjo_ackermann_controller
 {
@@ -81,6 +83,14 @@ controller_interface::CallbackReturn JuanjoAckermannController::on_configure(
   max_steering_angle_ = get_node()->get_parameter("max_steering_angle").as_double();
   max_wheel_velocity_ = get_node()->get_parameter("max_wheel_velocity").as_double();
   reference_timeout_ = get_node()->get_parameter("reference_timeout").as_double();
+  odom_frame_id_ = get_node()->get_parameter("odom_frame_id").as_string();
+  base_frame_id_ = get_node()->get_parameter("base_frame_id").as_string();
+  enable_odom_tf_ = get_node()->get_parameter("enable_odom_tf").as_bool();
+  publish_rate_ = get_node()->get_parameter("publish_rate").as_double();
+  pose_covariance_diagonal_ =
+    get_node()->get_parameter("pose_covariance_diagonal").as_double_array();
+  twist_covariance_diagonal_ =
+    get_node()->get_parameter("twist_covariance_diagonal").as_double_array();
 
   if (steering_joints_.empty() || traction_joints_.empty()) {
     RCLCPP_ERROR(get_node()->get_logger(), "Steering and traction joint lists cannot be empty.");
@@ -90,10 +100,16 @@ controller_interface::CallbackReturn JuanjoAckermannController::on_configure(
     RCLCPP_ERROR(get_node()->get_logger(), "wheelbase and traction_wheels_radius must be positive.");
     return controller_interface::CallbackReturn::ERROR;
   }
+  if (publish_rate_ <= 0.0) {
+    RCLCPP_ERROR(get_node()->get_logger(), "publish_rate must be positive.");
+    return controller_interface::CallbackReturn::ERROR;
+  }
 
   reference_sub_ = get_node()->create_subscription<geometry_msgs::msg::TwistStamped>(
     "~/reference", rclcpp::SystemDefaultsQoS(),
     std::bind(&JuanjoAckermannController::reference_callback, this, std::placeholders::_1));
+  odom_pub_ = get_node()->create_publisher<nav_msgs::msg::Odometry>("/odom", rclcpp::SystemDefaultsQoS());
+  tf_broadcaster_ = std::make_shared<tf2_ros::TransformBroadcaster>(get_node());
 
   RCLCPP_INFO(
     get_node()->get_logger(),
@@ -110,6 +126,11 @@ controller_interface::CallbackReturn JuanjoAckermannController::on_activate(
   linear_velocity_ = 0.0;
   angular_velocity_ = 0.0;
   last_reference_time_ = get_node()->now();
+  last_update_time_ = rclcpp::Time(0, 0, get_node()->get_clock()->get_clock_type());
+  last_publish_time_ = rclcpp::Time(0, 0, get_node()->get_clock()->get_clock_type());
+  x_ = 0.0;
+  y_ = 0.0;
+  heading_ = 0.0;
 
   for (auto & command_interface : command_interfaces_) {
     (void)command_interface.set_value(0.0);
@@ -136,8 +157,60 @@ void JuanjoAckermannController::reference_callback(
   last_reference_time_ = get_node()->now();
 }
 
+void JuanjoAckermannController::publish_odometry(
+  const rclcpp::Time & time, double linear, double angular)
+{
+  const double publish_period = 1.0 / publish_rate_;
+  if (last_publish_time_.nanoseconds() != 0 &&
+    (time - last_publish_time_).seconds() < publish_period)
+  {
+    return;
+  }
+  last_publish_time_ = time;
+
+  tf2::Quaternion quat;
+  quat.setRPY(0.0, 0.0, heading_);
+
+  nav_msgs::msg::Odometry odom;
+  odom.header.stamp = time;
+  odom.header.frame_id = odom_frame_id_;
+  odom.child_frame_id = base_frame_id_;
+  odom.pose.pose.position.x = x_;
+  odom.pose.pose.position.y = y_;
+  odom.pose.pose.position.z = 0.0;
+  odom.pose.pose.orientation.x = quat.x();
+  odom.pose.pose.orientation.y = quat.y();
+  odom.pose.pose.orientation.z = quat.z();
+  odom.pose.pose.orientation.w = quat.w();
+  odom.twist.twist.linear.x = linear;
+  odom.twist.twist.angular.z = angular;
+
+  for (std::size_t i = 0; i < pose_covariance_diagonal_.size() && i < 6; ++i) {
+    odom.pose.covariance[i * 6 + i] = pose_covariance_diagonal_[i];
+  }
+  for (std::size_t i = 0; i < twist_covariance_diagonal_.size() && i < 6; ++i) {
+    odom.twist.covariance[i * 6 + i] = twist_covariance_diagonal_[i];
+  }
+
+  if (odom_pub_) {
+    odom_pub_->publish(odom);
+  }
+
+  if (enable_odom_tf_ && tf_broadcaster_) {
+    geometry_msgs::msg::TransformStamped transform;
+    transform.header.stamp = time;
+    transform.header.frame_id = odom_frame_id_;
+    transform.child_frame_id = base_frame_id_;
+    transform.transform.translation.x = x_;
+    transform.transform.translation.y = y_;
+    transform.transform.translation.z = 0.0;
+    transform.transform.rotation = odom.pose.pose.orientation;
+    tf_broadcaster_->sendTransform(transform);
+  }
+}
+
 controller_interface::return_type JuanjoAckermannController::update(
-  const rclcpp::Time & time, const rclcpp::Duration &)
+  const rclcpp::Time & time, const rclcpp::Duration & period)
 {
   double linear = 0.0;
   double angular = 0.0;
@@ -168,6 +241,25 @@ controller_interface::return_type JuanjoAckermannController::update(
       (void)command_interfaces_[i].set_value(wheel_velocity);
     }
   }
+
+  double dt = period.seconds();
+  if (dt <= 0.0 || dt > 1.0) {
+    if (last_update_time_.nanoseconds() != 0) {
+      dt = (time - last_update_time_).seconds();
+    } else {
+      dt = 0.0;
+    }
+  }
+
+  if (dt > 0.0 && dt <= 1.0) {
+    x_ += linear * std::cos(heading_) * dt;
+    y_ += linear * std::sin(heading_) * dt;
+    heading_ += angular * dt;
+    heading_ = std::atan2(std::sin(heading_), std::cos(heading_));
+  }
+  last_update_time_ = time;
+
+  publish_odometry(time, linear, angular);
 
   return controller_interface::return_type::OK;
 }
