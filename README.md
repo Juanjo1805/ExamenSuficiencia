@@ -1,29 +1,14 @@
 # RespuestaJuanjo
 
-Workspace ROS 2 Jazzy para el examen de suficiencia de Mobile Robotics Autonomous Driving. La solucion usa un carro Ackermann 4WD en Gazebo Harmonic con `ros2_control`, joystick, teclado, `twist_mux`, AEB, SLAM/localizacion, navegacion reactiva TTC Follow-the-Gap, planificacion global y seguimiento de trayectoria.
+Workspace ROS 2 Jazzy para el examen de suficiencia de Mobile Robotics
+Autonomous Driving. La solucion usa un carro Ackermann 4WD en Gazebo Harmonic
+con `ros2_control`, joystick, teclado, `twist_mux`, AEB, SLAM/localizacion,
+navegacion reactiva TTC Follow-the-Gap, planificacion global y seguimiento de
+trayectoria con Pure Pursuit.
 
-La carpeta `src/` fue regenerada desde la version funcional actual de `mrad_ws_2609_echo/src` y renombrada de `echo_*` a `juanjo_*`.
+## 0. Preparacion
 
-## Estructura
-
-```text
-RespuestaJuanjo/
-├── README.md
-├── .gitignore
-├── src/
-│   ├── juanjo_bringup
-│   ├── juanjo_ackermann_controller
-│   ├── juanjo_description
-│   ├── juanjo_ekf
-│   ├── juanjo_gazebo
-│   ├── juanjo_path_planner
-│   ├── juanjo_path_tracking
-│   └── juanjo_ttc_follow_the_gap
-```
-
-## Preparacion
-
-Ejecuta esto una vez antes de correr cualquier launch. Compila los paquetes de `src/` y deja disponible el entorno ROS 2 del workspace.
+Ejecuta esto una vez despues de clonar o modificar codigo:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -31,7 +16,7 @@ colcon build --symlink-install --base-paths src
 source install/setup.bash
 ```
 
-En cada terminal nueva debes cargar el entorno:
+En cada terminal nueva:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -45,9 +30,21 @@ ros2 pkg list | grep juanjo
 colcon list --base-paths src
 ```
 
+Deberias ver paquetes como `juanjo_bringup`, `juanjo_description`,
+`juanjo_path_planner`, `juanjo_path_tracking`, `juanjo_gazebo` y
+`juanjo_ttc_follow_the_gap`.
+
 ## 1. Simulador Ackermann
 
-Este paso abre Gazebo con el mundo `RaceTrack.sdf`, spawnea el robot `juanjo_ackermann`, carga el modelo Xacro, activa `ros2_control`, prende el bridge Gazebo-ROS, el joystick, `twist_mux`, AEB y el procesamiento de LiDAR.
+Contiene principalmente:
+
+- Mundo Gazebo `RaceTrack.sdf`.
+- Robot `juanjo_ackermann` generado desde Xacro.
+- Sensores LiDAR, IMU, camara frontal y camara trasera.
+- Bridge Gazebo-ROS.
+- `ros2_control` con `joint_state_broadcaster` y
+  `ackermann_steering_controller`.
+- `twist_mux`, AEB, joystick y nodos auxiliares.
 
 Terminal 1:
 
@@ -57,49 +54,103 @@ source install/setup.bash
 ros2 launch juanjo_bringup ackermann.launch.py gz_mode:=true
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- Gazebo Harmonic abierto con la pista.
+- Gazebo abierto con la pista.
 - El carro Ackermann dentro del mundo.
-- Los controladores `joint_state_broadcaster` y `ackermann_steering_controller` activos.
-- Topicos de sensores como `/scan`, `/imu`, `/camera/image` y `/rear_camera/image`.
+- En la terminal, carga del robot, bridge y spawners de controladores.
+- Despues de unos segundos, los controladores quedan activos.
 
-Modo sin interfaz grafica:
+Modo sin interfaz de Gazebo:
 
 ```bash
 ros2 launch juanjo_bringup ackermann.launch.py gz_mode:=false
 ```
 
-Verifica los controladores:
+Verificar controladores:
 
 ```bash
-ros2 service call /controller_manager/list_controllers controller_manager_msgs/srv/ListControllers {}
+ros2 service call /controller_manager/list_controllers controller_manager_msgs/srv/ListControllers "{}"
 ```
 
-Debe aparecer `joint_state_broadcaster` en `active` y `ackermann_steering_controller` en `active`.
+Deberias ver `joint_state_broadcaster` y `ackermann_steering_controller` en
+estado `active`.
+
+Topicos importantes:
+
+```text
+/scan                                      LiDAR 2D
+/imu                                       IMU
+/camera/image                              camara frontal
+/rear_camera/image                         camara trasera
+/odom                                      odometria del controlador
+/tf                                        transformaciones dinamicas
+/joint_states                              estados de articulaciones
+/cmd_vel_mux                               salida del multiplexor
+/ackermann_steering_controller/reference   comando final al controlador
+```
 
 Cadena de control:
 
 ```text
-joystick / teclado / autonomia -> twist_mux -> /cmd_vel_mux -> AEB -> /ackermann_steering_controller/reference
+joystick / teclado / autonomia
+  -> twist_mux
+  -> /cmd_vel_mux
+  -> AEB
+  -> /ackermann_steering_controller/reference
+  -> ackermann_steering_controller
 ```
 
-## 2. Manejo con joystick
+## 2. RViz Basico
 
-El joystick ya viene incluido en `ackermann.launch.py`. Si el simulador del paso 1 esta corriendo, no lances otro nodo de joystick.
+Usa RViz para revisar TF, robot, LiDAR, mapa y paths. Primero deja corriendo el
+simulador del paso 1.
 
-Uso:
+Terminal 2:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz
+```
+
+Deberias ver:
+
+- El robot en el display `RobotModel`.
+- El LiDAR en el display de `LaserScan`.
+- El arbol TF con `odom` y `base_link`.
+- Cuando haya mapa, `/map`.
+- Cuando haya planner, `/planned_path` y `/mission_full_path`.
+
+Si RViz no muestra nada:
+
+1. En `Fixed Frame`, usa `map` cuando estes con SLAM/localizacion.
+2. Usa `odom` si solo estas probando el simulador sin mapa.
+3. Revisa que existan TF:
+
+```bash
+ros2 run tf2_ros tf2_echo odom base_link
+```
+
+## 3. Manejo con Joystick
+
+El joystick ya se lanza dentro de `ackermann.launch.py`. Si el simulador esta
+corriendo, no lances otro joystick.
+
+Pasos:
 
 1. Conecta el control antes de lanzar el simulador.
-2. Manten presionado el boton configurado como `enable_button: 4` en `src/juanjo_bringup/config/joystick.yaml`. En muchos controles corresponde a `LB`.
-3. Usa el eje izquierdo vertical para acelerar/frenar.
-4. Usa el eje derecho horizontal para girar.
+2. Mantiene presionado el boton de habilitacion configurado en
+   `src/juanjo_bringup/config/joystick.yaml`.
+3. Usa el eje de avance para acelerar/frenar.
+4. Usa el eje de giro para direccion.
 
-Lo que debes ver:
+Deberias ver:
 
-- El carro se mueve en Gazebo mientras mantienes presionado el boton de habilitacion.
-- `/joy` cambia al mover el control.
-- `/cmd_vel_joy`, `/cmd_vel_mux` y `/ackermann_steering_controller/reference` reciben comandos.
+- El carro moviendose en Gazebo.
+- `/joy` cambiando al mover el control.
+- `/cmd_vel_joy` publicando `TwistStamped`.
+- `/cmd_vel_mux` pasando el comando hacia AEB.
 
 Verificaciones:
 
@@ -111,15 +162,13 @@ ros2 topic echo /cmd_vel_mux
 ros2 topic echo /ackermann_steering_controller/reference
 ```
 
-Si solo quieres lanzar la cadena de joystick sin abrir Gazebo, usa esto con el robot/controlador ya corriendo en otra terminal:
+Si solo quieres lanzar la cadena de joystick con el robot ya corriendo:
 
 ```bash
 ros2 launch juanjo_bringup juanjo_joy.launch.py
 ```
 
-## 3. Manejo con teclado
-
-El teclado se corre en terminal aparte porque `teleop_twist_keyboard` necesita una terminal interactiva. Este flujo muestra el carro moviendose en Gazebo usando teclas.
+## 4. Manejo con Teclado
 
 Primero deja corriendo el simulador del paso 1.
 
@@ -139,19 +188,19 @@ source install/setup.bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- La terminal de `teleop_twist_keyboard` muestra las teclas de manejo.
-- El nodo publica `Twist` en `/cmd_vel`.
-- `twist_key_to_stamped` convierte a `/cmd_vel_key`.
-- `twist_mux` envia el comando final por `/cmd_vel_mux`.
+- `teleop_twist_keyboard` mostrando instrucciones en terminal.
+- `/cmd_vel` publicado por teclado.
+- `/cmd_vel_key` publicado por `twist_key_to_stamped`.
+- `/cmd_vel_mux` enviando el comando final.
 
 Verificaciones:
 
 ```bash
+ros2 topic echo /cmd_vel
 ros2 topic echo /cmd_vel_key
 ros2 topic echo /cmd_vel_mux
-ros2 topic echo /ackermann_steering_controller/reference
 ```
 
 Tambien existe un launch auxiliar:
@@ -160,11 +209,15 @@ Tambien existe un launch auxiliar:
 ros2 launch juanjo_bringup keyboard.launch.py
 ```
 
-Si aparece `termios.error: (25, 'Inappropriate ioctl for device')`, usa el metodo manual de Terminal 2 y Terminal 3.
+Si sale `termios.error`, usa el metodo manual con dos terminales.
 
-## 4. Navegacion reactiva TTC Follow-the-Gap
+## 5. Navegacion Reactiva TTC Follow-the-Gap
 
-Este paso muestra navegacion reactiva con LiDAR. El nodo busca el mejor gap libre, calcula TTC y publica comandos autonomos hacia `twist_mux`.
+Contiene principalmente:
+
+- `ttc_gap_finder`: lee LiDAR, calcula burbuja de seguridad, gaps y TTC.
+- `ttc_control`: convierte el gap elegido en velocidad y giro.
+- Publicacion de comando autonomo en `/cmd_vel_ctrl`.
 
 Primero deja corriendo el simulador del paso 1.
 
@@ -176,15 +229,25 @@ source install/setup.bash
 ros2 launch juanjo_ttc_follow_the_gap gap_follow.launch.py
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- `ttc_gap_finder` leyendo `/scan` y `/lidar/vctrl`.
-- `/gap_angle` con el angulo del espacio libre elegido.
+- Mensajes de `ttc_gap_finder` y `ttc_control`.
+- `/gap_angle` con el angulo elegido.
 - `/min_ttc` con el tiempo minimo a colision.
 - `/cmd_vel_ctrl` entrando a `twist_mux`.
-- El carro avanzando si mantienes RB como hombre muerto.
+- El carro moviendose si el control reactivo esta habilitado.
 
-Verificacion:
+Topicos importantes:
+
+```text
+/scan           entrada LiDAR
+/gap_angle      angulo del gap elegido
+/min_ttc        TTC minimo calculado
+/cmd_vel_ctrl   comando autonomo reactivo
+/cmd_vel_mux    salida luego de prioridades
+```
+
+Verificaciones:
 
 ```bash
 ros2 topic echo /gap_angle
@@ -193,15 +256,27 @@ ros2 topic echo /cmd_vel_ctrl
 ros2 topic echo /cmd_vel_mux
 ```
 
-Nota: `ttc_control` usa RB del joystick como hombre muerto para movimiento reactivo. Si no mantienes presionado RB, el nodo publica cero aunque `ttc_gap_finder` calcule gaps.
+En RViz:
 
-## 5. SLAM para crear o revisar mapa
+- Abre `rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz`.
+- Activa o agrega `LaserScan` con topic `/scan`.
+- Revisa que el scan coincida con las paredes del mundo.
 
-Este flujo muestra el mapa construido en vivo por SLAM Toolbox. RViz no carga un archivo de mapa en este paso: RViz solo muestra el topico `/map` que publica `online_async_launch.py`.
+Nota: `twist_mux` da prioridad mayor a joystick/teclado. Si estas moviendo el
+joystick o teclado, puede bloquear temporalmente `/cmd_vel_ctrl`.
 
-Primero deja corriendo el simulador del paso 1 y mueve el carro con joystick o teclado.
+## 6. SLAM para Crear o Revisar Mapa
 
-Terminal 2, SLAM Toolbox en modo mapping:
+Contiene principalmente:
+
+- `slam_toolbox` en modo online async.
+- Publicacion de mapa vivo en `/map`.
+- TF `map -> odom` generado por SLAM.
+
+Primero deja corriendo el simulador del paso 1. Mueve el carro con joystick o
+teclado para explorar.
+
+Terminal 2:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -209,7 +284,7 @@ source install/setup.bash
 ros2 launch juanjo_bringup online_async_launch.py
 ```
 
-Terminal 3, RViz para ver el mapa vivo:
+Terminal 3, RViz:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -217,19 +292,29 @@ source install/setup.bash
 rviz2 -d src/juanjo_gazebo/worlds/maps.rviz
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- En RViz, el frame fijo `map`.
-- El mapa creciendo en el display `Map` desde el topico `/map`.
-- El LiDAR y el modelo del robot alineados con el mapa.
+- En RViz, `Fixed Frame: map`.
+- El display `Map` mostrando `/map`.
+- El mapa creciendo mientras mueves el carro.
+- El LiDAR alineado con las paredes.
 
-Si quieres guardar un nuevo mapa, usa un nombre nuevo para no pisar el mapa final actual:
+Topicos importantes:
+
+```text
+/map       OccupancyGrid generado por SLAM
+/scan      LiDAR usado por SLAM
+/tf        transformaciones map, odom, base_link
+/odom      odometria usada como base
+```
+
+Guardar un mapa nuevo sin pisar el mapa final:
 
 ```bash
 ros2 run nav2_map_server map_saver_cli -f src/juanjo_gazebo/maps/map_nuevo
 ```
 
-El mapa final que se debe usar para localizacion en esta entrega es:
+Mapa final incluido en esta entrega:
 
 ```text
 src/juanjo_gazebo/maps/map3.yaml
@@ -238,15 +323,14 @@ src/juanjo_gazebo/maps/map3.posegraph
 src/juanjo_gazebo/maps/map3.data
 ```
 
-## 6. Localizacion con el ultimo mapa mapeado
+## 7. Localizacion con Mapa Guardado
 
-Usa `map3`, que es el ultimo mapa mapeado guardado en el workspace. No uses `map_obs.yaml` para la corrida final porque corresponde a otro mapa.
+Hay dos opciones. Para correr path planning y tracking se recomienda tener una
+localizacion estable con frame `map`.
 
-Hay dos formas validas de localizar:
+### Opcion A: SLAM Toolbox Localization
 
-### Opcion A: SLAM Toolbox localization
-
-Esta opcion usa el mapa serializado de SLAM Toolbox: `map3.posegraph` y `map3.data`. Sirve para revisar el mapa de SLAM directamente.
+Usa el mapa serializado de SLAM Toolbox: `map3.posegraph` y `map3.data`.
 
 Primero deja corriendo el simulador del paso 1.
 
@@ -258,7 +342,7 @@ source install/setup.bash
 ros2 launch juanjo_bringup slam_localization.launch.py map_file:=src/juanjo_gazebo/maps/map3
 ```
 
-Terminal 3:
+Terminal 3, RViz:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -266,15 +350,22 @@ source install/setup.bash
 rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- RViz mostrando `/map` desde el mapa serializado `map3`.
-- El robot localizado sobre el mapa final.
+- `/map` publicado desde el mapa guardado.
+- Robot ubicado sobre la pista.
 - TF disponible entre `map`, `odom` y `base_link`.
 
-### Opcion B: AMCL con mapa occupancy
+Verificacion:
 
-Esta opcion usa `map3.yaml` y `map3.pgm` con `nav2_map_server` y AMCL.
+```bash
+ros2 topic echo /map --once
+ros2 run tf2_ros tf2_echo map base_link
+```
+
+### Opcion B: AMCL con Occupancy Map
+
+Usa `map3.yaml` y `map3.pgm` con `nav2_map_server` y AMCL.
 
 Primero deja corriendo el simulador del paso 1.
 
@@ -286,7 +377,7 @@ source install/setup.bash
 ros2 launch juanjo_ekf ekf.launch.py
 ```
 
-Terminal 3, AMCL usando el mapa final `map3.yaml`:
+Terminal 3, AMCL:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -302,17 +393,35 @@ source install/setup.bash
 rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- RViz mostrando el mapa final `map3` publicado en `/map`.
-- El robot sobre el mapa.
-- La nube del LiDAR coincidiendo con las paredes de la pista.
+- `map_server` publicando `/map`.
+- `amcl` publicando localizacion.
+- En RViz, particulas de AMCL si agregas display `PoseArray` en
+  `/particle_cloud`.
+- LiDAR alineado con las paredes del mapa.
 
-## 7. Planificacion global
+Topicos importantes:
 
-Este paso calcula una ruta global sobre el mapa. Correlo despues de tener activo el simulador, EKF, localizacion con `map3` y RViz.
+```text
+/map             mapa guardado
+/amcl_pose       pose estimada por AMCL
+/particle_cloud  particulas de AMCL
+/tf              map -> odom -> base_link
+```
 
-Terminal nueva, planificador Dijkstra:
+## 8. Planificacion Global con Goal Manual en RViz
+
+Esta seccion calcula una ruta desde la posicion actual del robot hasta un goal
+seleccionado en RViz.
+
+Requisitos:
+
+- Simulador corriendo.
+- Localizacion corriendo, preferiblemente paso 7.
+- RViz abierto con `Fixed Frame: map`.
+
+Terminal nueva, Dijkstra:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -320,35 +429,197 @@ source install/setup.bash
 ros2 run juanjo_path_planner dijkstra_node
 ```
 
-Alternativa ARA*:
+En RViz:
 
-```bash
-ros2 run juanjo_path_planner ara_path_planner
+1. Abre `rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz`.
+2. Usa la herramienta `2D Goal Pose`.
+3. Haz click sobre un punto libre del mapa.
+
+Deberias ver:
+
+- En la terminal: `Path published with ... poses`.
+- En RViz: una linea de path sobre el mapa.
+- En `/planned_path`: un `nav_msgs/Path`.
+
+Topicos importantes:
+
+```text
+/map           mapa de entrada
+/goal_pose     goal enviado desde RViz
+/planned_path  path calculado por Dijkstra
+/tf            pose actual del robot
 ```
 
-Waypoints:
+Verificaciones:
 
 ```bash
+ros2 topic echo /goal_pose
+ros2 topic echo /planned_path --once
+```
+
+Alternativa ARA* para goal manual:
+
+```bash
+ros2 run juanjo_path_planner ara_path_planner --ros-args -p goal_source:=rviz -p topics.path_topic:=/planned_path
+```
+
+## 9. Waypoints Fijos y Edicion en RViz
+
+Contiene principalmente:
+
+- Archivo `src/juanjo_path_planner/config/fixed_waypoints.yaml`.
+- Visualizacion de puntos fijos como marcadores.
+- Interactive markers para mover waypoints desde RViz.
+- Guardado automatico del YAML cuando se mueven los puntos.
+
+Primero deja corriendo simulador, localizacion y RViz.
+
+Terminal nueva:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
 ros2 run juanjo_path_planner editable_waypoint_manager
-ros2 run juanjo_path_planner map_waypoint_mission
 ```
 
-Archivo de waypoints fijos:
+Deberias ver:
+
+- En terminal: cantidad de waypoints cargados.
+- En RViz: marcadores de waypoints si agregas los displays.
+- El archivo YAML se actualiza si mueves waypoints.
+
+Agregar visualizacion en RViz:
+
+1. `Add` -> `MarkerArray`.
+2. Topic: `/fixed_waypoints/markers`.
+3. `Add` -> `Path`.
+4. Topic: `/fixed_waypoints/path`.
+5. `Add` -> `PoseArray`.
+6. Topic: `/fixed_waypoints/poses`.
+7. Para mover puntos: `Add` -> `InteractiveMarkers`.
+8. Update Topic: `/fixed_waypoints/update`.
+
+Topicos importantes:
+
+```text
+/fixed_waypoints/markers   esferas y textos de waypoints
+/fixed_waypoints/path      linea que une waypoints
+/fixed_waypoints/poses     poses de los waypoints
+/fixed_waypoints/update    interactive markers para moverlos
+```
+
+Archivo que queda guardado:
 
 ```text
 src/juanjo_path_planner/config/fixed_waypoints.yaml
 ```
 
-Lo que debes ver:
+## 10. Mision por Waypoints y Path Completo
 
-- Una ruta publicada en `/planned_path`.
-- En `path_tracking.rviz`, el display de `Path` dibujando la ruta sobre el mapa.
+Esta seccion usa los waypoints fijos, llama al servicio `/get_plan` para cada
+segmento y publica una ruta completa en `/planned_path`.
 
-## 8. Seguimiento de trayectoria
+Requisitos:
 
-Este paso toma `/planned_path`, calcula Pure Pursuit adaptativo y publica comandos de navegacion en `/cmd_vel_nav`.
+- Simulador corriendo.
+- Localizacion con `map`.
+- RViz abierto si quieres visualizar.
+- Planner ARA* corriendo porque expone el servicio `/get_plan`.
 
-Correlo despues del paso 7:
+Terminal nueva, planner ARA* como servicio:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 run juanjo_path_planner ara_path_planner
+```
+
+Deberias ver:
+
+- `ARA* Planner listo, esperando mapa...`
+- `Servicio activo en: /get_plan`
+- Cuando llegue `/map`, una linea indicando dimensiones del mapa.
+
+Terminal nueva, mission manager:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 run juanjo_path_planner map_waypoint_mission
+```
+
+En esa misma terminal escribe:
+
+```text
+start_fixed
+```
+
+Luego escribe el numero de vueltas cuando pregunte:
+
+```text
+1
+```
+
+Deberias ver:
+
+- `Cargados ... waypoints`.
+- Mensajes `Seg 1/...`, `Seg 2/...` para cada tramo.
+- `/planned_path: ... poses`.
+- En RViz, la ruta completa sobre el mapa.
+
+Topicos y servicios importantes:
+
+```text
+/get_plan           servicio nav_msgs/srv/GetPlan usado por la mision
+/planned_path       path final que consume Pure Pursuit
+/mission_full_path  path completo para visualizacion persistente
+/map                mapa usado por ARA*
+/tf                 pose actual del robot
+```
+
+En RViz:
+
+- Display `Path` con topic `/planned_path`.
+- Display `Path` con topic `/mission_full_path`.
+- `Fixed Frame: map`.
+
+Verificaciones:
+
+```bash
+ros2 service list | grep get_plan
+ros2 topic echo /planned_path --once
+ros2 topic echo /mission_full_path --once
+```
+
+Comandos de consola del mission manager:
+
+```text
+load_fixed   carga fixed_waypoints.yaml
+start_fixed  carga fixed_waypoints.yaml y empieza mision
+start        usa goals recibidos por /goal_pose
+list         lista goals cargados
+clear        borra goals cargados
+stop         publica path vacio y detiene mision
+```
+
+## 11. Seguimiento de Trayectoria con Pure Pursuit
+
+Contiene principalmente:
+
+- Nodo `pure_pursuit_node`.
+- Entrada: `/planned_path`.
+- Salida: `/cmd_vel_nav`.
+- Transformacion del path desde `map` al frame `base_link`.
+- Seleccion de objetivo lookahead hacia adelante.
+
+Requisitos:
+
+- Simulador corriendo.
+- Localizacion corriendo.
+- `/planned_path` publicado desde Dijkstra o desde mission manager.
+- `twist_mux` corriendo desde `ackermann.launch.py`.
+
+Terminal nueva:
 
 ```bash
 cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
@@ -356,55 +627,226 @@ source install/setup.bash
 ros2 run juanjo_path_tracking pure_pursuit_node
 ```
 
-Lo que debes ver:
+Deberias ver:
 
-- `/planned_path` llegando desde el planificador.
-- `/cmd_vel_nav` con comandos de seguimiento.
-- `twist_mux` tomando `/cmd_vel_nav` si joystick/teclado no tienen prioridad.
-- El carro siguiendo la ruta en Gazebo.
+- En terminal: `Stable Pure Pursuit controller started`.
+- Cuando llegue path: `Received path with ... poses`.
+- `/cmd_vel_nav` publicando comandos.
+- El carro siguiendo la ruta si no hay joystick/teclado con prioridad.
 
-## Topicos importantes
+Topicos importantes:
+
+```text
+/planned_path  ruta global de entrada
+/cmd_vel_nav   comando de navegacion
+/cmd_vel_mux   salida de twist_mux
+/tf            transformacion map -> odom -> base_link
+```
+
+Verificaciones:
+
+```bash
+ros2 topic echo /planned_path --once
+ros2 topic echo /cmd_vel_nav
+ros2 topic echo /cmd_vel_mux
+```
+
+Si el path se ve en RViz pero el carro no se mueve:
+
+1. Revisa que `/cmd_vel_nav` publique.
+2. Revisa que `/cmd_vel_mux` cambie.
+3. Suelta joystick/teclado, porque tienen prioridad mayor.
+4. Revisa TF:
+
+```bash
+ros2 run tf2_ros tf2_echo map base_link
+```
+
+## 12. Flujo Completo Recomendado para Path Planning + Tracking
+
+Este es el flujo completo para correr la vuelta por waypoints.
+
+Terminal 1, simulador:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 launch juanjo_bringup ackermann.launch.py gz_mode:=true
+```
+
+Terminal 2, localizacion con mapa guardado:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 launch juanjo_bringup slam_localization.launch.py map_file:=src/juanjo_gazebo/maps/map3
+```
+
+Terminal 3, RViz:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+rviz2 -d src/juanjo_gazebo/worlds/path_tracking.rviz
+```
+
+Terminal 4, planner ARA*:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 run juanjo_path_planner ara_path_planner
+```
+
+Terminal 5, mission manager:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 run juanjo_path_planner map_waypoint_mission
+```
+
+En Terminal 5:
+
+```text
+start_fixed
+1
+```
+
+Terminal 6, tracker:
+
+```bash
+cd /home/lenovo/ExamenSuficiencia/RespuestaJuanjo
+source install/setup.bash
+ros2 run juanjo_path_tracking pure_pursuit_node
+```
+
+Resultado esperado:
+
+- RViz muestra mapa, robot, LiDAR y `/planned_path`.
+- `/cmd_vel_nav` publica comandos.
+- `/cmd_vel_mux` toma la navegacion si no hay joystick/teclado activos.
+- El carro sigue los waypoints.
+
+## 13. Topicos Principales del Proyecto
+
+Control:
 
 ```text
 /joy                                      joystick crudo
-/cmd_vel_joy                              comando de joystick TwistStamped
-/cmd_vel_key                              comando teclado TwistStamped
+/cmd_vel                                  teclado en Twist
+/cmd_vel_joy                              joystick en TwistStamped
+/cmd_vel_key                              teclado convertido a TwistStamped
 /cmd_vel_ctrl                             comando reactivo TTC
-/cmd_vel_nav                              comando Adaptive Pure Pursuit
-/cmd_vel_mux                              salida de twist_mux hacia AEB
-/ackermann_steering_controller/reference  referencia final del controlador
-/scan                                     LiDAR
-/imu                                      IMU
-/camera/image                             camara frontal
-/rear_camera/image                        camara trasera
-/map                                      mapa publicado por SLAM Toolbox o map_server
-/planned_path                             ruta global
+/cmd_vel_nav                              comando Pure Pursuit
+/cmd_vel_mux                              salida de twist_mux
+/ackermann_steering_controller/reference  referencia final al controlador
 ```
 
-## Paquetes
+Sensores y estado:
 
-- `juanjo_description`: modelo Ackermann, sensores, Xacro y configuracion de controladores.
-- `juanjo_ackermann_controller`: plugin local de `ros2_control`; convierte `TwistStamped` en posicion de direccion delantera y velocidad de ruedas traseras.
-- `juanjo_gazebo`: mundos, mapas, RViz y bridges Gazebo-ROS.
-- `juanjo_bringup`: launches, joystick, teclado, mux, AEB y datos LiDAR.
-- `juanjo_ekf`: fusion de estado.
-- `juanjo_ttc_follow_the_gap`: navegacion reactiva TTC Follow-the-Gap.
-- `juanjo_path_planner`: Dijkstra, ARA* y waypoints.
-- `juanjo_path_tracking`: Adaptive Pure Pursuit.
+```text
+/scan              LiDAR
+/imu               IMU
+/camera/image      camara frontal
+/rear_camera/image camara trasera
+/odom              odometria
+/tf                transformaciones
+/joint_states      articulaciones
+```
 
-## Relacion con el PDF
+Mapa, localizacion y planning:
 
-- Simulador Ackermann 4WD: `juanjo_description`, `juanjo_gazebo`, `juanjo_bringup`.
-- Sensores IMU, LiDAR, camara frontal y camara trasera: definidos en Xacro y bridgeados desde Gazebo.
-- ROS 2 Control: `juanjo_ackermann_controller/JuanjoAckermannController` cargado como `ackermann_steering_controller`, mas `joint_state_broadcaster`.
-- Joystick, teclado y nodo autonomo: arbitrados por `twist_mux`.
-- Follow-the-Gap con TTC: `juanjo_ttc_follow_the_gap`.
-- SLAM mapping: `online_async_launch.py`.
-- Localizacion con mapa final: `slam_localization.launch.py` con `map3` o `amcl_localization.launch.py` con `map3.yaml`.
-- Planificadores: Dijkstra y ARA* en `juanjo_path_planner`.
-- Waypoints: `fixed_waypoints.yaml`, `editable_waypoint_manager.py`, `map_waypoint_mission.py`.
-- Seguimiento Adaptive Pure Pursuit: `pure_pursuit_node.py`.
+```text
+/map                mapa
+/amcl_pose          pose AMCL
+/particle_cloud     particulas AMCL
+/goal_pose          goal desde RViz
+/get_plan           servicio de planificacion por segmentos
+/planned_path       path que sigue el tracker
+/mission_full_path  path completo para RViz
+```
 
-## Nota sobre IA
+Waypoints:
 
-La organizacion de la carpeta de respuesta, el renombrado a `juanjo_*`, la verificacion de launches y esta documentacion fueron preparados con asistencia de IA. El codigo funcional de base proviene de `mrad_ws_2609_echo/src`.
+```text
+/fixed_waypoints/markers
+/fixed_waypoints/path
+/fixed_waypoints/poses
+/fixed_waypoints/update
+```
+
+## 14. Paquetes
+
+```text
+juanjo_description          modelo Ackermann, sensores, Xacro y control YAML
+juanjo_ackermann_controller plugin ros2_control local para Ackermann
+juanjo_gazebo              mundos, mapas, RViz y bridges Gazebo-ROS
+juanjo_bringup             launches, joystick, teclado, mux, AEB
+juanjo_ekf                 fusion simple de odometria/IMU
+juanjo_ttc_follow_the_gap  navegacion reactiva con TTC
+juanjo_path_planner        Dijkstra, ARA*, waypoints y mission manager
+juanjo_path_tracking       Pure Pursuit
+```
+
+## 15. Diagnostico Rapido
+
+Ver todos los topicos:
+
+```bash
+ros2 topic list
+```
+
+Ver TF principal:
+
+```bash
+ros2 run tf2_ros tf2_echo map base_link
+ros2 run tf2_ros tf2_echo odom base_link
+```
+
+Ver frecuencia de LiDAR y comandos:
+
+```bash
+ros2 topic hz /scan
+ros2 topic hz /cmd_vel_mux
+ros2 topic hz /cmd_vel_nav
+```
+
+Ver si existe mapa:
+
+```bash
+ros2 topic echo /map --once
+```
+
+Ver si existe path:
+
+```bash
+ros2 topic echo /planned_path --once
+```
+
+Problemas comunes:
+
+- No se mueve: revisar `/cmd_vel_nav`, `/cmd_vel_mux` y prioridad de joystick.
+- No aparece path: revisar `/map`, `/tf` y que ARA* tenga `/get_plan`.
+- RViz no muestra mapa: usar `Fixed Frame: map` y revisar `/map`.
+- RViz no muestra robot: revisar `robot_state_publisher`, `/joint_states` y TF.
+- Planner falla: revisar que start/goal esten dentro del mapa y en espacio libre.
+
+## 16. Referencias
+
+Material base del curso:
+
+- Mobile Robotics Autonomous Driving Course 2026-01:
+  https://carnelian-coat-225.notion.site/Mobile-Robotics-Autonomous-Driving-Course-2026-01-2edcfa7b6cf280d39730ddb99778dc59
+
+Repositorios consultados como referencia tecnica:
+
+- zhm-real/PathPlanning. Referencia para algoritmos de path planning como
+  Dijkstra, A*, ARA* y otros metodos de busqueda:
+  https://github.com/zhm-real/PathPlanning.git
+- zhm-real/MotionPlanning. Referencia para conceptos y estructuras de motion
+  planning:
+  https://github.com/zhm-real/MotionPlanning.git
+- rosado-carlos/Ros2-jazzy-DDR-Simulator. Referencia para estructura de
+  simulador ROS 2 Jazzy con Gazebo y paquetes de robotica movil:
+  https://github.com/rosado-carlos/Ros2-jazzy-DDR-Simulator.git
